@@ -43,7 +43,7 @@ export default function UserProfile() {
       setLoading(true);
       const { data: userData } = await supabase
         .from('users')
-        .select('*')
+        .select('username, secret_id, avatar, is_admin')
         .eq('username', username)
         .maybeSingle();
 

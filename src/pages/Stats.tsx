@@ -26,7 +26,7 @@ export default function Stats() {
       setLoading(true);
       const { data: rests } = await supabase.from('restaurants').select('*');
       const { data: revs } = await supabase.from('reviews').select('*');
-      const { data: users } = await supabase.from('users').select('*');
+      const { data: users } = await supabase.from('users').select('username, secret_id, avatar, is_admin');
 
       if (rests && revs && revs.length > 0) {
         const calculatedRests = rests.map(r => {

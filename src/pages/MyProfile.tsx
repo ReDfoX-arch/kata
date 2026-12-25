@@ -118,11 +118,13 @@ export default function MyProfile() {
 
     setError('');
     try {
-      const { data: u } = await supabase.from('users').select('pin_code').eq('secret_id', profile.userId).maybeSingle();
-      if (!u || u.pin_code !== pinConfirm) return setError('PIN non corretto.');
+      const { data: deleted, error: rpcError } = await supabase.rpc('delete_my_account', {
+        p_pin: pinConfirm
+      });
+      if (rpcError) throw rpcError;
+      if (!deleted) return setError('PIN non corretto.');
 
-      await supabase.from('reviews').delete().eq('user_id', profile.userId);
-      await supabase.from('users').delete().eq('secret_id', profile.userId);
+      await supabase.auth.signOut();
       localStorage.removeItem('kata_profile');
       alert('Profilo eliminato. Tornerai alla configurazione iniziale.');
       window.location.reload();
@@ -132,8 +134,9 @@ export default function MyProfile() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     if (!confirm('Sei sicuro di voler effettuare il logout? Potrai accedere di nuovo con il tuo nickname e PIN.')) return;
+    await supabase.auth.signOut();
     localStorage.removeItem('kata_profile');
     navigate('/');
     window.location.reload();

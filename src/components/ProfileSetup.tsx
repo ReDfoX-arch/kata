@@ -24,50 +24,46 @@ export default function ProfileSetup({ onComplete }: { onComplete: () => void })
     const upperUsername = name.toUpperCase().trim();
 
     try {
+      // Ensure we have a real authenticated Supabase Auth session
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session) {
+        const { error: authError } = await supabase.auth.signInAnonymously();
+        if (authError) throw authError;
+      }
+
       if (mode === 'new') {
-        const { data: existingUser } = await supabase
-          .from('users')
-          .select('username')
-          .eq('username', upperUsername)
-          .maybeSingle();
-
-        if (existingUser) {
-          setError("⚠️ Questo nome è già in uso! Scegline un altro o fai l'accesso se è il tuo.");
-          setLoading(false);
-          return;
-        }
-
-        const newSecretId = crypto.randomUUID();
-        const { error: insertError } = await supabase
-          .from('users')
-          .insert({
-            username: upperUsername,
-            pin_code: pin,
-            secret_id: newSecretId
-            // Nuovi utenti creati sono sempre is_admin: false di default
+        const { data: user, error: registerError } = await supabase
+          .rpc('register_user', {
+            p_username: upperUsername,
+            p_pin: pin
           });
 
-        if (insertError) throw insertError;
+        if (registerError) {
+          if (registerError.message?.includes('USERNAME_TAKEN')) {
+            setError("⚠️ Questo nome è già in uso! Scegline un altro o fai l'accesso se è il tuo.");
+            setLoading(false);
+            return;
+          }
+          throw registerError;
+        }
 
         localStorage.setItem('kata_profile', JSON.stringify({
-          username: upperUsername,
-          userId: newSecretId,
-          avatar: null,
-          isAdmin: false
+          username: user.username,
+          userId: user.secret_id,
+          avatar: user.avatar || null,
+          isAdmin: user.is_admin === true
         }));
         onComplete();
 
       } else {
         // --- MODALITÀ ACCESSO ---
-        // Ora chiediamo al DB anche lo stato di is_admin
         const { data: user, error: loginError } = await supabase
-          .from('users')
-          .select('secret_id, avatar, is_admin')
-          .eq('username', upperUsername)
-          .eq('pin_code', pin)
-          .maybeSingle();
+          .rpc('login_user', {
+            p_username: upperUsername,
+            p_pin: pin
+          });
 
-        if (loginError && loginError.code !== '42703') throw loginError;
+        if (loginError) throw loginError;
 
         if (!user) {
           setError("❌ Nome o PIN errati. Riprova.");
@@ -75,12 +71,11 @@ export default function ProfileSetup({ onComplete }: { onComplete: () => void })
           return;
         }
 
-        // Salviamo lo status di Admin nel telefono
         localStorage.setItem('kata_profile', JSON.stringify({
-          username: upperUsername,
+          username: user.username,
           userId: user.secret_id,
           avatar: user.avatar || null,
-          isAdmin: user.is_admin === true // Booleano sicuro
+          isAdmin: user.is_admin === true
         }));
         onComplete();
       }
